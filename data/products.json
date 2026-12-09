@@ -1,0 +1,5 @@
+[
+  { "id": 1, "name": "Wheat Seeds",     "seller": "Seller A", "category": "Seeds",      "price": 500, "stock": 10, "image": "/img/wheat.svg" },
+  { "id": 2, "name": "Urea Fertilizer", "seller": "Seller B", "category": "Fertilizer", "price": 300, "stock": 5,  "image": "/img/urea.svg" },
+  { "id": 3, "name": "Mustard Seeds",   "seller": "Seller A", "category": "Seeds",      "price": 700, "stock": 0,  "image": "/img/mustard.svg" }
+]

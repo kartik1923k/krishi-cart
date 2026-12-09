@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bharat Agrolink Marketplace</title>
+<style>
+:root{--g:#2e7d32;--bg:#f5f7f2;--card:#fff;--tx:#1d2a1d;--mu:#6b786b;--bd:#e1e6dc}
+@media(prefers-color-scheme:dark){:root{--bg:#141a14;--card:#1e271e;--tx:#e8f0e8;--mu:#9aa89a;--bd:#2f3b2f}}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:var(--bg);color:var(--tx)}
+header{background:var(--g);color:#fff;padding:14px 20px;font-weight:600;font-size:18px}
+main{display:grid;grid-template-columns:1fr 360px;gap:20px;padding:20px;max-width:1100px;margin:auto}
+@media(max-width:800px){main{grid-template-columns:1fr}}
+select{padding:8px;border-radius:8px;border:1px solid var(--bd);background:var(--card);color:var(--tx);margin-bottom:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:14px}
+.card,.panel{background:var(--card);border:1px solid var(--bd);border-radius:12px;overflow:hidden}
+.card img{width:100%;display:block}.card>div{padding:12px}
+.muted{color:var(--mu);font-size:13px}.price{font-weight:700;margin:4px 0}
+.out{color:#c62828;font-weight:600;font-size:13px}
+button{cursor:pointer;border:0;border-radius:8px;padding:8px 12px;background:var(--g);color:#fff;font-weight:600}
+button:disabled{background:#9aa89a;cursor:not-allowed;opacity:.7}
+.card button{width:100%;margin-top:8px}
+.panel{padding:16px;align-self:start}.panel h2{margin:0 0 10px;font-size:17px}
+.seller{margin:12px 0 4px;font-weight:700;color:var(--g)}
+.row{display:flex;justify-content:space-between;align-items:center;padding:6px 0;font-size:14px;gap:8px}
+.qty{display:flex;align-items:center;gap:6px}.qty button{padding:2px 9px;background:var(--bd);color:var(--tx)}
+.tot{border-top:1px dashed var(--bd);margin-top:10px;padding-top:8px}.grand{font-size:17px;font-weight:700}
+button.full{width:100%;margin-top:12px;padding:11px;font-size:15px}.ok{background:#e8f5e9;color:#1b5e20;padding:10px;border-radius:8px;font-weight:600;margin-bottom:6px}
+#msg{color:#c62828;font-size:13px;min-height:18px;margin-bottom:6px}
+</style></head><body>
+<header>🌾 Bharat Agrolink — Marketplace</header>
+<main>
+  <section><select id="cat" aria-label="Category"></select><div class="grid" id="grid"></div></section>
+  <aside class="panel"><h2>Your Cart</h2><div id="msg"></div><div id="cart"></div></aside>
+</main>
+<script>
+const cartId = localStorage.cartId || (localStorage.cartId = Math.random().toString(36).slice(2));
+const inr = n => '₹' + n.toLocaleString('en-IN');
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let cart = { sellers: [] }, placed = null;
+
+async function call(path, method = 'GET', body) {
+  const r = await fetch('/api' + path, { method, headers: { 'Content-Type': 'application/json', 'X-Cart-Id': cartId }, body: body && JSON.stringify(body) });
+  const data = await r.json();
+  document.getElementById('msg').textContent = r.ok ? '' : data.error;
+  return r.ok ? data : null;
+}
+const qtyInCart = id => cart.sellers.flatMap(s => s.items).find(i => i.productId === id)?.qty || 0;
+
+async function loadProducts() {
+  const cat = document.getElementById('cat').value || 'All';
+  const list = await call('/products?category=' + encodeURIComponent(cat));
+  document.getElementById('grid').innerHTML = list.map(p => {
+    const maxed = qtyInCart(p.id) >= p.stock;
+    return `<div class="card"><img src="${esc(p.image)}" alt="${esc(p.name)}"><div>
+      <b>${esc(p.name)}</b><div class="muted">${esc(p.seller)} · ${esc(p.category)}</div>
+      <div class="price">${inr(p.price)}</div>
+      ${p.inStock ? `<div class="muted">Stock: ${p.stock}</div>` : '<div class="out">Out of stock</div>'}
+      <button ${(!p.inStock || maxed) ? 'disabled' : ''} onclick="add(${p.id})">${!p.inStock ? 'Out of stock' : maxed ? 'Max in cart' : 'Add to Cart'}</button>
+    </div></div>`;
+  }).join('');
+}
+function renderCart() {
+  const el = document.getElementById('cart');
+  if (placed) {
+    el.innerHTML = `<div class="ok">✅ Order #${placed.orderId} placed successfully!</div>` +
+      placed.sellers.map(s => `<div class="seller">${esc(s.seller)}</div>` + s.items.map(i =>
+        `<div class="row"><span>${esc(i.name)} × ${i.qty}</span><b>${inr(i.lineTotal)}</b></div>`).join('')).join('') +
+      `<div class="tot"><div class="row"><span>Subtotal</span><span>${inr(placed.subtotal)}</span></div>
+       <div class="row"><span>GST ${placed.gstRate}%</span><span>${inr(placed.gst)}</span></div>
+       <div class="row grand"><span>Total Paid</span><span>${inr(placed.total)}</span></div></div>
+       <button class="full" onclick="placed=null;renderCart()">Continue Shopping</button>`;
+    return;
+  }
+  if (!cart.sellers.length) { el.innerHTML = '<p class="muted">Cart is empty.</p>'; return; }
+  el.innerHTML = cart.sellers.map(s => `<div class="seller">${esc(s.seller)}</div>` + s.items.map(i => `
+    <div class="row"><span>${esc(i.name)}<br><span class="muted">${inr(i.price)} each</span></span>
+      <span class="qty"><button onclick="setQty(${i.productId},${i.qty - 1})">−</button>${i.qty}
+      <button ${i.qty >= i.stock ? 'disabled' : ''} onclick="setQty(${i.productId},${i.qty + 1})">+</button></span>
+      <b>${inr(i.lineTotal)}</b></div>`).join('') +
+    `<div class="row muted"><span>Seller subtotal</span><span>${inr(s.subtotal)}</span></div>`).join('') +
+    `<div class="tot"><div class="row"><span>Subtotal</span><span>${inr(cart.subtotal)}</span></div>
+     <div class="row"><span>GST ${cart.gstRate}%</span><span>${inr(cart.gst)}</span></div>
+     <div class="row grand"><span>Total</span><span>${inr(cart.total)}</span></div></div>
+     <button class="full" onclick="placeOrder()">Place Order · ${inr(cart.total)}</button>`;
+}
+async function refresh(data) { if (data) cart = data; renderCart(); await loadProducts(); }
+const add = async id => refresh(await call('/cart/items', 'POST', { productId: id }));
+const placeOrder = async () => {
+  const o = await call('/orders', 'POST');
+  if (o) { placed = o; cart = { sellers: [] }; }
+  refresh();
+};
+const setQty = async (id, q) => refresh(await call('/cart/items/' + id, 'PATCH', { quantity: q }));
+
+(async () => {
+  const cats = await call('/categories');
+  const sel = document.getElementById('cat');
+  sel.innerHTML = cats.map(c => `<option>${esc(c)}</option>`).join('');
+  sel.onchange = loadProducts;
+  cart = await call('/cart'); refresh();
+})();
+</script></body></html>
